@@ -1,7 +1,7 @@
 /* The header and actions stay visible while only the form fields scroll. */
-html:has(dialog[open]) { overflow: hidden }
-dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
-#settings, #restart {
+html:has(#settings[open]) { overflow: hidden }
+#settings::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
+#settings {
   --pad: clamp(16px, 4vw, 28px);
   --edge: #ebdfd7;
   --ink: #75152b;
@@ -38,8 +38,8 @@ dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
 }
 #settings section { padding-block: 19px }
 #settings section + section { border-top: 1px solid var(--edge) }
-#settings h2, #settings h3, #restart h2 { margin: 0; line-height: 1.35; color: var(--ink) }
-#settings h2, #restart h2 { font-size: 21px; letter-spacing: -.025em }
+#settings h2, #settings h3 { margin: 0; line-height: 1.35; color: var(--ink) }
+#settings h2 { font-size: 21px; letter-spacing: -.025em }
 #settings h3 { font-size: 16px }
 #settings p { margin: 5px 0 0; font-size: 13px; color: #6a5a59; overflow-wrap: anywhere }
 #settings .modal-head, #settings .section-title, #settings footer {
@@ -71,29 +71,7 @@ dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
 }
 #settings .prize-row { grid-template-columns: minmax(0, 1fr) 94px var(--field); margin-top: 7px }
 #tiers .prize-row + .prize-row { border-top: 1px solid var(--edge); margin-top: 14px; padding-top: 14px }
-#settings .slots {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-  gap: 8px;
-  max-height: 236px;
-  overflow-y: auto;
-  margin: -4px;
-  padding: 4px;
-}
-#settings .slots label { font-size: 12px; color: #755758; text-align: center }
-#settings .slots input:not(.sr) {
-  display: block;
-  margin-top: 4px;
-  height: 34px;
-  text-align: center;
-  font-weight: 700;
-  padding-inline: 0;
-}
-#settings .slots input::placeholder { color: #9c8880; font-weight: 400 }
-#settings .slots input:enabled:not(:placeholder-shown) { border-color: #cc8e55; background: #fff2dc; color: #971331 }
-#settings .slots input:disabled { background: #f4efea; color: #766464 }
-#settings .labels, #settings #locks, #settings .upload, #settings .extras { margin-top: 12px }
+#settings .labels, #settings .upload, #settings .extras { margin-top: 12px }
 #settings .labels, #settings .row3 label { color: #5e4545; font-size: 13px; font-weight: 600 }
 #settings .row3 label { display: grid; gap: 6px; min-width: 0 }
 #settings input:not(.sr), #settings select {
@@ -114,7 +92,78 @@ dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-#settings button, #settings .file, #restart button {
+/* A shared four-column grid keeps the header aligned with the scrollable rows. */
+#settings .slots {
+  --head: 32px;
+  --row: 44px;
+  --gap: 8px;
+  --index: 45px;
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-height: calc(var(--head) + 5 * var(--row) + 2px);
+  overflow: hidden auto;
+  scroll-padding-top: var(--head);
+  scrollbar-color: #cca494 #fff8ef;
+  scrollbar-width: thin;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+}
+#settings .slots:empty { display: none }
+#settings .slot-heading, #settings .slot-row {
+  display: grid;
+  grid-template-columns: var(--index) repeat(3, minmax(0, 1fr));
+  column-gap: var(--gap);
+  align-items: center;
+  padding: 0 var(--gap) 0 0;
+}
+#settings .slot-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: var(--head);
+  background: #faefe5;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 12px;
+}
+#settings .slot-row {
+  height: var(--row);
+  font-size: 13px;
+  color: #755758;
+  box-shadow: inset 0 1px #f3eae2;
+}
+#settings .slot-row:hover, #settings .slot-row:focus-within { background: #fff9f0 }
+#settings .slot-row > span { font-weight: 600 }
+#settings .slot-row select {
+  height: calc(var(--row) - 10px);
+  padding-inline: 8px;
+  border-color: #e3d8d0;
+  border-radius: 7px;
+  text-align: center;
+  font-size: 13px;
+  color: #685558;
+  cursor: pointer;
+}
+#settings .slot-row select.chosen:enabled {
+  color: #8f112e;
+  font-weight: 700;
+  font-size: 16px;
+  border-color: #d9a56e;
+  background-color: #fff3dd;
+}
+#settings .slot-row select:enabled:hover { border-color: var(--accent) }
+#settings .slot-row select:disabled {
+  background-color: #f4efea;
+  border-color: transparent;
+  color: #705c5c;
+  font-weight: 600;
+  opacity: 1;
+  cursor: default;
+}
+#settings button, #settings .file {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -140,7 +189,7 @@ dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
 #settings .close { background: #f5e9e4; color: var(--ink); border-radius: 50% }
 #settings #add { margin-top: 10px; color: var(--accent); border: 1px dashed #d6a6a5; background: #fff8f6 }
 #settings #reset { color: #ac1932 }
-#settings button:enabled:hover, #settings .file:hover, #restart button:hover { background: #fae8e6; border-color: #dcb3b7 }
+#settings button:enabled:hover, #settings .file:hover { background: #fae8e6; border-color: #dcb3b7 }
 #settings button:disabled { opacity: .45 }
 #settings .upload, #settings .upload > div + div, #settings .extras, #settings footer div {
   display: flex;
@@ -154,15 +203,8 @@ dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
   aspect-ratio: 1.65;
   flex: none;
   border-radius: 9px;
-  background: radial-gradient(ellipse at center, #ff6335, #b90b21 50%, #550118) center/cover;
+  background: linear-gradient(160deg, #fffcf6 32%, #dfc59a 33%, #fbf4e9 45%, #f6ead8) center/cover;
   box-shadow: inset 0 0 0 1px #3e060f18;
-}
-#settings #lockNote, #settings #resetInfo {
-  color: #8d3631;
-  background: #ffede5;
-  margin-top: 12px;
-  padding: 9px 12px;
-  border-radius: 9px;
 }
 #settings footer {
   padding: 14px var(--pad);
@@ -172,11 +214,8 @@ dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
 #settings footer div { margin-left: auto; flex-shrink: 0 }
 #settings #error { font-size: 13px; font-weight: 600; color: #b2072e; margin: 0 }
 #settings #error:empty { display: none }
-#restart { width: min(430px, 92vw); padding: var(--pad); overflow: auto }
-#restart p { line-height: 1.65; margin: 12px 0 22px }
-#restart footer { display: flex; justify-content: flex-end; gap: 10px }
-#settings .primary, #restart .primary { color: #fff; background: var(--accent); border-color: var(--accent); padding-inline: 21px }
-#settings .primary:enabled:hover, #restart .primary:hover { background: var(--ink); border-color: var(--ink) }
+#settings .primary { color: #fff; background: var(--accent); border-color: var(--accent); padding-inline: 21px }
+#settings .primary:enabled:hover { background: var(--ink); border-color: var(--ink) }
 #notice {
   position: fixed;
   left: 50%;
@@ -199,16 +238,34 @@ dialog::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
   #settings { --field: 42px; border-radius: 15px }
   #settings .row3 { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   #settings .row3 label:last-child { grid-column: 1 / -1 }
-  #settings #locks { grid-template-columns: minmax(0, 1fr); gap: 8px }
-  #settings #locks label { grid-template-columns: 1fr minmax(143px, 56%); align-items: center }
   #settings .prize-row { grid-template-columns: minmax(0, 1fr) 72px var(--field); gap: 6px }
-  #settings .slots { grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px }
+  #settings .slots { --row: 49px; --index: 36px; --gap: 5px }
+  #settings .slot-row select {
+    appearance: none;
+    padding-inline: 2px 13px;
+    font-size: clamp(11px, 3.25vw, 13px);
+    background-image: linear-gradient(45deg, transparent 50%, #86515b 50%),
+      linear-gradient(135deg, #86515b 50%, transparent 50%);
+    background-position: right 8px center, right 4px center;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+  }
+  #settings .slot-row select:disabled { background-image: none; padding-inline: 0 }
   #settings input:not(.sr), #settings select { font-size: 16px; padding-inline: 7px }
   #settings .upload { gap: 10px }
   #settings #preview { width: 30%; aspect-ratio: 1 }
   #settings button, #settings .file { padding-inline: 10px }
   #settings footer { flex-wrap: wrap; padding-block: 11px }
   #settings footer div { flex-wrap: nowrap }
+}
+@media (max-width: 375px) {
+  #settings { --pad: 10px }
+  #settings .slots { --index: 32px; --gap: 4px }
+  #settings .slot-heading, #settings .slot-row > span { font-size: 11px }
+  #settings .slot-row select { padding-inline: 1px 11px; background-position: right 6px center, right 2px center }
+}
+@media (forced-colors: active) {
+  #settings .slot-row select { appearance: auto; background-image: none; padding-inline: 0 }
 }
 @media (max-height: 560px) {
   #settings { --limit: 96dvh; --field: 35px; border-radius: 12px }

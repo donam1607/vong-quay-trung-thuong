@@ -167,3 +167,120 @@ test('Reject malformed plans, out-of-range values, duplicates and conflicts with
     [tier('A', 1, 7), { ...tier('B', 1), plan: [7] }]
   ]) assert.ok(Draw.validate({ ...config, prizes }));
 });
+
+test('Digit masks preserve leading zeroes, wildcard positions and legacy integers', () => {
+  assert.deepEqual(Draw.digits(), random);
+  assert.deepEqual(Draw.digits(null), random);
+  assert.deepEqual(Draw.digits(0), [0, 0, 0]);
+  assert.deepEqual(Draw.digits(17), [0, 1, 7]);
+  assert.deepEqual(Draw.digits(905), [9, 0, 5]);
+  const mask = [null, 0, 2];
+  const copy = Draw.digits(mask);
+  assert.deepEqual(copy, mask);
+  copy[0] = 5;
+  assert.equal(mask[0], null);
+  for (const invalid of [[null], [null, null, null, null], [0, 1, '2'], [0, 1, 10], [0, -1, null]]) {
+    assert.ok(Draw.validate({ ...config, prizes: [{ ...tier('Bad', 1), plan: [invalid] }] }));
+  }
+});
+
+test('A selected tier can be drawn before an earlier one. Partial winners keep their plan after undo', () => {
+  const first = { ...tier('A', 2, 5), plan: [[0, null, 5], [0, 1, null]] };
+  const last = { ...tier('B', 1), plan: [[null, null, 5]] };
+  const session = { min: 0, max: 25, locks: random, prizes: [first, last] };
+  assert.equal(Draw.validate(session), null);
+  assert.deepEqual(Draw.candidates(session, 1), [15, 25]);
+  assert.deepEqual(Draw.candidates(session, -1), []);
+  assert.deepEqual(Draw.candidates(session, 2), []);
+  last.winners.push(15);
+  assert.equal(Draw.validate(session), null);
+  assert.deepEqual(Draw.candidates(session, 1), []);
+  assert.deepEqual(Draw.candidates(session, 0), [10, 11, 12, 13, 14, 16, 17, 18, 19]);
+  last.winners.pop();
+  assert.deepEqual(Draw.candidates(session, 1), [15, 25]);
+  assert.ok(Draw.candidates(session).includes(15));
+  first.winners[0] = 8;
+  assert.ok(Draw.validate(session));
+});
+
+test('Reject overlapping plans when all entries match individually but the union is too small', () => {
+  // The two ranges 000..009 and ?00 intersect on 000. In 000..100 only
+  // 11 distinct tickets satisfy either, so 12 constrained turns cannot fit.
+  const session = {
+    min: 0, max: 100, locks: random,
+    prizes: [
+      tier('Free', 1),
+      { ...tier('A', 10), plan: Array(10).fill([0, 0, null]) },
+      { ...tier('B', 2), plan: Array(2).fill([null, 0, 0]) }
+    ]
+  };
+  assert.ok(Draw.validate(session));
+  for (const i of [0, 1, 2]) assert.deepEqual(Draw.candidates(session, i), []);
+  session.prizes[1].plan.pop();
+  assert.equal(Draw.validate(session), null);
+  assert.deepEqual(Draw.candidates(session, 0), Array.from({ length: 90 }, (_, i) => i + 10));
+  assert.deepEqual(Draw.candidates(session, 1), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(Draw.candidates(session, 2), [0, 100]);
+});
+
+test('Compare every legal choice with exhaustive matching on a small intersecting ticket pool', () => {
+  const pool = [0, 1, 10, 11];
+  const used = tier('Done', 8, 2, 3, 4, 5, 6, 7, 8, 9);
+  const patterns = [null, 0, [0, 0, null], [0, 1, null], [null, null, 0], [null, null, 1]];
+  function bruteForce(plan) {
+    const possible = plan.map(() => new Set());
+    const chosen = [];
+    function search(i) {
+      if (i === plan.length) {
+        chosen.forEach((n, j) => possible[j].add(n));
+        return;
+      }
+      const mask = plan[i];
+      for (const n of pool) {
+        if (chosen.includes(n)) continue;
+        if (typeof mask === 'number' && mask !== n) continue;
+        if (Array.isArray(mask) && mask.some((d, k) => d !== null && d !== +Draw.format(n)[k])) continue;
+        chosen.push(n);
+        search(i + 1);
+        chosen.pop();
+      }
+    }
+    search(0);
+    return possible.map(set => [...set].sort((a, b) => a - b));
+  }
+  for (const size of [3, 4]) {
+    for (let code = 0; code < patterns.length ** size; code++) {
+      const plan = Array.from({ length: size }, (_, i) => patterns[Math.floor(code / patterns.length ** i) % patterns.length]);
+      const prizes = [...plan.map((mask, i) => ({ ...tier(String(i), 1), plan: [mask] })), used];
+      const session = { min: 0, max: 11, locks: random, prizes };
+      const expected = bruteForce(plan);
+      assert.equal(Draw.validate(session) === null, expected[0].length > 0);
+      expected.forEach((allowed, i) => assert.deepEqual(Draw.candidates(session, i), allowed, JSON.stringify({ plan, i })));
+    }
+  }
+});
+
+test('All 1000 draws are possible in arbitrary tier order with overlapping digit constraints', () => {
+  const prizes = Array.from({ length: 10 }, (_, h) => ({
+    ...tier(String(h), 100),
+    plan: Array.from({ length: 100 }, (_, i) =>
+      i % 3 === 0 ? [h, null, null] : i % 3 === 1 ? [null, Math.floor(i / 10), null] : [null, null, i % 10])
+  }));
+  const session = { min: 0, max: 999, locks: random, prizes };
+  assert.equal(Draw.validate(session), null);
+  const seen = new Set();
+  for (let turn = 0; turn < 1000; turn++) {
+    const index = (turn * 7 + 3) % 10;
+    const options = Draw.candidates(session, index);
+    assert.ok(options.length > 0);
+    const n = options[(turn * 17) % options.length];
+    assert.ok(!seen.has(n));
+    const mask = prizes[index].plan[prizes[index].winners.length];
+    assert.ok(mask.every((d, i) => d === null || d === +Draw.format(n)[i]));
+    seen.add(n);
+    prizes[index].winners.push(n);
+  }
+  assert.equal(seen.size, 1000);
+  assert.equal(Draw.validate(session), null);
+  assert.deepEqual(Draw.candidates(session), []);
+});

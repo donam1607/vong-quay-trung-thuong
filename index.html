@@ -5,22 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Vòng quay trúng thưởng</title>
   <meta name="description" content="Quay số trúng thưởng với ba con lăn, âm thanh và pháo hoa. Tùy chỉnh khoảng số, cơ cấu giải và hình nền cho sự kiện.">
-  <meta name="theme-color" content="#640418">
+  <meta name="theme-color" content="#fcf9f2">
   <link rel="icon" href="star.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="fonts/fonts.css">
-  <link rel="stylesheet" href="style.css?v=2">
-  <link rel="stylesheet" href="settings.css?v=2">
-  <script defer src="awards.js"></script>
-  <script defer src="draw.js?v=2"></script>
-  <script defer src="effects.js"></script>
-  <script defer src="scene.js"></script>
-  <script defer src="app.js?v=2"></script>
+  <link rel="stylesheet" href="fonts/fonts.css?v=3">
+  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="settings.css?v=3">
+  <script defer src="awards.js?v=3"></script>
+  <script defer src="draw.js?v=3"></script>
+  <script defer src="effects.js?v=3"></script>
+  <script defer src="scene.js?v=3"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <div id="backdrop" aria-hidden="true"><canvas id="scene"></canvas></div>
   <canvas id="celebration" aria-hidden="true"></canvas>
   <header class="controls">
     <div class="tools">
+      <button id="reset" aria-keyshortcuts="R" aria-label="Đặt lại" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.1 8M3 4v6h6"/></svg>
+      </button>
       <button id="sound" aria-label="Tắt âm thanh" title="Tắt âm thanh">
         <svg viewBox="0 0 24 24"><path d="M11 4 5.5 9H2v6h3.5l5.5 5Z"/><path class="on" d="M15 8.5a5 5 0 0 1 0 7M18.2 5a9.6 9.6 0 0 1 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg>
       </button>
@@ -31,33 +34,29 @@
   </header>
   <main>
     <section class="stage" aria-label="Sân khấu quay số">
-      <div class="crest"><i></i><div class="brand"><img src="kim-ngan-group.png" alt="Kim Ngân Group" width="2000" height="2000"></div><i></i></div>
+      <img class="brand" src="kim-ngan-group.svg" alt="Kim Ngân Group" width="1500" height="420" fetchpriority="high">
       <h1 id="headline">Vòng quay trúng thưởng</h1>
       <div class="announcement" aria-live="polite">
         <span id="prizeName"></span><span id="turn"></span>
       </div>
       <div id="machine">
-        <div class="rim" aria-hidden="true"></div>
         <div class="reels" aria-hidden="true">
           <div class="well"><div class="strip"><span>0</span></div></div>
           <div class="well"><div class="strip"><span>0</span></div></div>
           <div class="well"><div class="strip"><span>0</span></div></div>
         </div>
         <output id="number" class="sr" aria-live="polite">000</output>
-        <i class="glint" aria-hidden="true"></i><i class="glint" aria-hidden="true"></i>
       </div>
       <div class="action">
         <button id="spin" type="button" aria-keyshortcuts="Space">
           <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15.2-5.6L21 8m0-5v5h-5m5 5a9 9 0 0 1-15.2 5.6L3 16m0 5v-5h5"/></svg>
           <span>Quay ngay</span>
         </button>
-        <div id="mode" hidden>Chế độ đặt trước</div>
       </div>
     </section>
     <section class="results" aria-labelledby="resultsTitle">
-      <h2 id="resultsTitle"><i></i>Kết quả trúng thưởng<i></i></h2>
+      <h2 id="resultsTitle"><i></i>Kết quả trúng thưởng<span id="demo" hidden>Trình diễn</span><i></i></h2>
       <div id="board"></div>
-      <p id="noteFixed" hidden>* Lượt quay có số đặt trước</p>
     </section>
   </main>
   <dialog id="settings" aria-labelledby="settingsTitle">
@@ -76,20 +75,10 @@
         </section>
         <section>
           <div class="section-title"><h3>Cơ cấu giải thưởng</h3><span id="summary"></span></div>
-          <p>Nhập số cho từng lượt hoặc để trống để quay ngẫu nhiên. Số đặt trước sẽ được giữ riêng cho đúng lượt.</p>
+          <p>Ở mỗi lượt, chọn riêng từng chữ số hoặc giữ “Ngẫu nhiên”. Số đã trúng sẽ không lặp lại.</p>
           <div class="prize-row labels"><span>Tên giải theo thứ tự quay</span><span>Số lượng</span></div>
           <div id="tiers"></div>
           <button type="button" id="add">＋ Thêm giải</button>
-        </section>
-        <section>
-          <h3>Ba ô số cho lượt tiếp theo</h3>
-          <p>Chọn chữ số cho từng ô hoặc để quay ngẫu nhiên. Số đã trúng sẽ tự động bị loại.</p>
-          <div class="row3" id="locks">
-            <label>Hàng trăm<select></select></label>
-            <label>Hàng chục<select></select></label>
-            <label>Hàng đơn vị<select></select></label>
-          </div>
-          <p id="lockNote" hidden></p>
         </section>
         <section>
           <h3>Hình nền sân khấu</h3>
@@ -101,21 +90,13 @@
         </section>
         <section>
           <h3>Kết quả</h3>
-          <p>Cài đặt và kết quả chỉ lưu trên trình duyệt này. Ở màn hình chính, nhấn phím cách để quay, F để chuyển toàn màn hình hoặc R để đặt lại kết quả.</p>
-          <div class="extras"><button type="button" id="download">Tải kết quả CSV</button><button type="button" id="reset">Xóa kết quả</button></div>
-          <p id="resetInfo" hidden>Kết quả sẽ bị xóa khi bạn nhấn Lưu cài đặt. Chọn Hủy để giữ nguyên.</p>
+          <p>Nhấn Tab để chọn giải tiếp theo, Shift + Tab để quay lại. Nhấn R để xóa lượt gần nhất của giải đang chọn. Bấm ra nền rồi nhấn R để xóa tất cả. Nhấn Ctrl + Z để hoàn tác trước khi quay tiếp.</p>
+          <p>Phím cách để quay, F để chuyển toàn màn hình. Kết quả chỉ lưu trên trình duyệt này.</p>
+          <div class="extras"><button type="button" id="download">Tải kết quả CSV</button></div>
         </section>
       </div>
       <footer><p id="error" role="alert"></p><div><button type="button" id="cancel">Hủy</button><button type="submit" class="primary">Lưu cài đặt</button></div></footer>
     </form>
-  </dialog>
-  <dialog id="restart" aria-labelledby="restartTitle" aria-describedby="restartText">
-    <h2 id="restartTitle">Đặt lại kết quả?</h2>
-    <p id="restartText">Tất cả số đã trúng sẽ bị xóa. Vòng quay sẽ bắt đầu lại từ lượt đầu tiên, giữ nguyên cơ cấu giải, số đặt trước theo lượt và hình nền.</p>
-    <footer>
-      <button id="keepResults" autofocus>Hủy</button>
-      <button id="confirmReset" class="primary">Đặt lại</button>
-    </footer>
   </dialog>
   <div id="notice" role="alert" hidden></div>
   <noscript>Vui lòng bật JavaScript trên trình duyệt để quay số.</noscript>

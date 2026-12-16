@@ -8,40 +8,71 @@
   const validLocks = locks => Array.isArray(locks) && locks.length === 3 &&
     [0, 1, 2].every(i => locks[i] === null || inRange(locks[i], 0, 9));
 
-  function eligible(min, max, locks, used = []) {
-    if (!validRange(min, max) || !validLocks(locks)) return [];
-    const excluded = new Set(used);
-    const candidates = [];
-    for (let ticket = min; ticket <= max; ticket++) {
-      if (excluded.has(ticket)) continue;
-      const digits = format(ticket);
-      if (locks.every((digit, i) => digit === null || digit === Number(digits[i]))) {
-        candidates.push(ticket);
-      }
-    }
-    return candidates;
+  const allDigits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  function digits(value) {
+    if (validLocks(value)) return value.slice();
+    if (inRange(value, 0, 999)) return [Math.floor(value / 100), Math.floor(value / 10) % 10, value % 10];
+    return [null, null, null];
   }
 
-  function scheduled({ prizes }) {
-    const prize = prizes[next(prizes)];
+  function eligible(min, max, locks, used = []) {
+    if (!validRange(min, max) || !validLocks(locks)) return [];
+    const excluded = used instanceof Set ? used : new Set(used);
+    const result = [];
+    const [hundreds, tens, units] = locks.map(d => d === null ? allDigits : [d]);
+    for (const h of hundreds) for (const t of tens) for (const u of units) {
+      const ticket = h * 100 + t * 10 + u;
+      if (ticket >= min && ticket <= max && !excluded.has(ticket)) result.push(ticket);
+    }
+    return result;
+  }
+
+  function scheduled({ prizes }, index = next(prizes)) {
+    const prize = prizes[index];
     return prize?.plan?.[prize.winners.length] ?? null;
   }
 
-  function candidates({ min, max, locks, prizes }) {
-    const active = next(prizes);
-    if (active === -1 || !validRange(min, max) || !validLocks(locks)) return [];
-    const fixed = scheduled({ prizes });
-    const excluded = new Set();
-    for (const [index, prize] of prizes.entries()) {
-      for (const number of prize.winners) excluded.add(number);
-      // Reserve all future assignments, even those in the same tier.
-      const start = prize.winners.length + (index === active ? 1 : 0);
-      for (let i = start; i < (prize.plan?.length ?? 0); i++) {
-        if (prize.plan[i] !== null) excluded.add(prize.plan[i]);
+  // Match the other constrained turns to distinct tickets. Identical digit
+  // patterns share a node and a capacity. Unrestricted turns take any leftovers.
+  function safeOptions(options, groups) {
+    if (!options.length || !groups.length) return options;
+    const owner = new Array(1000);
+    function assign(group, visited) {
+      if (visited.has(group)) return false;
+      visited.add(group);
+      const open = group.options.find(n => !owner[n]);
+      if (open !== undefined) {
+        owner[open] = group;
+        return true;
+      }
+      for (const n of group.options) {
+        if (assign(owner[n], visited)) {
+          owner[n] = group;
+          return true;
+        }
+      }
+      return false;
+    }
+    groups.sort((a, b) => a.options.length - b.options.length);
+    for (const group of groups) {
+      for (let i = 0; i < group.count; i++) {
+        if (!assign(group, new Set())) return [];
       }
     }
-    if (fixed === null) return eligible(min, max, locks, excluded);
-    return inRange(fixed, min, max) && !excluded.has(fixed) ? [fixed] : [];
+
+    // A matched ticket is safe iff its owner can move along an alternating
+    // path to a free ticket. One reverse traversal finds every such owner.
+    const movable = new Set();
+    for (const group of groups) {
+      for (const n of group.options) {
+        if (!owner[n]) movable.add(group);
+        else if (owner[n] !== group) owner[n].neighbors.push(group);
+      }
+    }
+    for (const group of movable) {
+      for (const neighbor of group.neighbors) movable.add(neighbor);
+    }
+    return options.filter(n => !owner[n] || movable.has(owner[n]));
   }
 
   function pick(candidates) {
@@ -56,8 +87,10 @@
     return candidates[sample[0] % size];
   }
 
-  function validate(config) {
-    const { min, max, prizes, locks } = config || {};
+  // Both entry points use the same checks, including when a different prize
+  // is selected, a previous result is cleared or an old event is restored.
+  function analyze(config, active) {
+    const { min, max, prizes, locks = digits() } = config || {};
     if (!validRange(min, max)) {
       return 'Chọn khoảng số từ 000 đến 999. Số bắt đầu phải nhỏ hơn hoặc bằng số kết thúc.';
     }
@@ -85,32 +118,55 @@
     }
     const capacity = max - min + 1;
     if (total > capacity) return `Tổng số giải vượt quá ${capacity} số trong khoảng đã chọn.`;
-    const reserved = new Set();
-    for (const { name, count, winners, plan = [] } of prizes) {
+    if (active === undefined) active = next(prizes);
+    const groups = new Map();
+    for (const [index, { name, count, winners, plan = [] }] of prizes.entries()) {
       if (!Array.isArray(plan) || plan.length > count) {
         return `Danh sách số đặt trước của ${name} không hợp lệ hoặc vượt quá số lượt.`;
       }
-      for (const [i, ticket] of plan.entries()) {
-        if (ticket === null) continue;
-        if (!inRange(ticket, min, max)) {
-          return `${name}, lượt ${i + 1} cần một số từ ${format(min)} đến ${format(max)}.`;
+      for (const [i, value] of plan.entries()) {
+        if (value === null) continue;
+        if (!validLocks(value) && !inRange(value, 0, 999)) {
+          return `${name}, lượt ${i + 1} có chữ số không hợp lệ.`;
         }
+        const mask = digits(value);
         if (i < winners.length) {
-          if (ticket !== winners[i]) return `${name}, lượt ${i + 1} đã trao cho số ${format(winners[i])}.`;
+          const won = digits(winners[i]);
+          if (mask.some((d, j) => d !== null && d !== won[j])) {
+            return `${name}, lượt ${i + 1} đã trao cho số ${format(winners[i])}.`;
+          }
           continue;
         }
-        if (used.has(ticket)) return `Số ${format(ticket)} đã trúng thưởng. Hãy chọn số khác.`;
-        if (reserved.has(ticket)) return `Số ${format(ticket)} được đặt trước cho nhiều lượt.`;
-        reserved.add(ticket);
+        if (mask.every(d => d === null) || (index === active && i === winners.length)) continue;
+        const key = mask.join(',');
+        if (!groups.has(key)) groups.set(key, { options: eligible(min, max, mask, used), count: 0, neighbors: [] });
+        const group = groups.get(key);
+        if (++group.count > group.options.length) {
+          return `${name}, lượt ${i + 1} không còn số phù hợp. Hãy kiểm tra khoảng số và các lượt đặt trước.`;
+        }
       }
     }
-    if (used.size < total && !candidates(config).length) {
-      return 'Không còn số hợp lệ cho lượt tiếp theo. Hãy đổi chữ số cố định hoặc kiểm tra các số đặt trước.';
+    if (used.size === total) return [];
+    if (!inRange(active, 0, prizes.length - 1) || prizes[active].winners.length >= prizes[active].count) {
+      return 'Hãy chọn một hạng giải còn lượt quay.';
     }
-    return null;
+    const mask = digits(scheduled(config, active) ?? locks);
+    const options = eligible(min, max, mask, used);
+    const safe = safeOptions(options, [...groups.values()]);
+    return safe.length ? safe : 'Không đủ số phù hợp cho tất cả các lượt. Hãy kiểm tra khoảng số và các chữ số đã đặt.';
   }
 
-  const Draw = Object.freeze({ format, next, eligible, scheduled, candidates, pick, validate });
+  function candidates(config, index) {
+    const result = analyze(config, index);
+    return Array.isArray(result) ? result : [];
+  }
+
+  function validate(config) {
+    const result = analyze(config);
+    return Array.isArray(result) ? null : result;
+  }
+
+  const Draw = Object.freeze({ format, next, digits, eligible, scheduled, candidates, pick, validate });
   if (typeof module !== 'undefined' && module.exports) module.exports = Draw;
   else window.Draw = Draw;
 })();

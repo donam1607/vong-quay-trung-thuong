@@ -66,7 +66,7 @@ window.createShowEffects = function createShowEffects(canvas) {
     ctx.scale(scale, scale);
     ctx.lineCap = 'round';
     const size = Math.min(w * 0.56, h);
-    const colors = ['#ffe29c', '#fffad5', '#ffb42d', '#ff5876', '#6fe4ff'];
+    const colors = ['#a95f2d', '#cb923d', '#961d3e', '#e6b968', '#bb3b53'];
     const random = Math.random;
     const sparks = [], ribbons = [];
     for (const side of [-1, 1]) {
@@ -97,7 +97,7 @@ window.createShowEffects = function createShowEffects(canvas) {
       const t = (now - begin) / 1000;
       if (t >= 3.45 || reduced.matches) return clear();
       ctx.clearRect(0, 0, w, h);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'source-over';
       for (const s of sparks) {
         const age = t - s.delay;
         if (age < 0 || age > s.life) continue;
@@ -107,7 +107,7 @@ window.createShowEffects = function createShowEffects(canvas) {
         const gravity = size * 0.088;
         const x = s.x + s.vx * dist, y = s.y + s.vy * dist + gravity * age * age;
         ctx.strokeStyle = ctx.fillStyle = s.color;
-        ctx.globalAlpha = (1 - age / s.life) * (0.78 + 0.22 * Math.sin(age * 28 + s.vx));
+        ctx.globalAlpha = (1 - age / s.life) * (0.66 + 0.19 * Math.sin(age * 28 + s.vx));
         ctx.lineWidth = 1.1 + ctx.globalAlpha;
         ctx.beginPath();
         ctx.moveTo(s.x + s.vx * prev, s.y + s.vy * prev + gravity * tail * tail);
@@ -115,7 +115,6 @@ window.createShowEffects = function createShowEffects(canvas) {
         ctx.stroke();
         ctx.fillRect(x - 1.3, y - 1.3, 2.6, 2.6);
       }
-      ctx.globalCompositeOperation = 'source-over';
       for (const r of ribbons) {
         const a = t - r.delay;
         if (a < 0) continue;
@@ -126,7 +125,7 @@ window.createShowEffects = function createShowEffects(canvas) {
         ctx.translate(x, y);
         ctx.rotate(a * 6 + r.phase);
         ctx.fillStyle = r.color;
-        ctx.globalAlpha = Math.min(1, (3.45 - t) * 2) * (Math.abs(x / w - 0.5) < 0.2 ? 0.26 : 0.93);
+        ctx.globalAlpha = Math.min(1, (3.45 - t) * 2) * (Math.abs(x / w - 0.5) < 0.2 ? 0.16 : 0.78);
         ctx.fillRect(-2.5, -5, 5, 10 * Math.cos(a * 10 + r.phase));
         ctx.restore();
       }

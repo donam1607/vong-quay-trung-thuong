@@ -1,30 +1,49 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const fields = [...document.querySelectorAll('#locks select')];
+  const modal=$('settings');
+  const history=[];
   const wells = [...document.querySelectorAll('.well')];
   const fx = createShowEffects($('celebration'));
   const key = 'vong-quay-trung-thuong:v1';
-  const random = () => [null,null,null];
+  const customized = value => Draw.digits(value).some(n=>n!==null);
   const allNumbers = s => s.prizes.flatMap(p => p.winners);
   const initial = () => ({
-    min: 1, max: 250, duration: 5, locks: random(), last: null, preset: [],
+    min: 1, max: 250, duration: 5, active: 0, preset: [],
     sound: true, image: '', revision: 0,
     prizes: ['Giải Khuyến khích','Giải Ba','Giải Nhì','Giải Nhất','Giải Đặc biệt']
       .map((name,i) => ({name, count: [5,3,2,1,1][i], winners: []}))
   });
-  let busy = false, resultTimer, noticeTimer, draft, reading = false;
+  let busy = false, resultTimer, noticeTimer, draft, draftSelection, reading = false;
   function notify(message) {
     $('notice').textContent = message;
     $('notice').hidden = false;
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => $('notice').hidden = true, 5400);
   }
+  function upgrade(data) {
+    // Map older one-turn overrides onto their intended turn before allowing
+    // the operator to choose a different award.
+    const next=Draw.next(data.prizes);
+    if(next>=0 && customized(data.locks) && Draw.scheduled(data)===null){
+      const p=data.prizes[next];
+      p.plan ??= [];
+      while(p.plan.length<=p.winners.length)p.plan.push(null);
+      p.plan[p.winners.length]=data.locks;
+    }
+    if(!Number.isInteger(data.active) || data.active< -1 || data.active>=data.prizes.length){
+      const last=data.prizes.findIndex(p=>p.winners.includes(data.last));
+      data.active=last>=0 ? last : Math.max(0,next);
+    }
+    delete data.locks;
+    delete data.last;
+    return data;
+  }
   function load() {
     try {
       const data = JSON.parse(localStorage.getItem(key));
       if (data && !Draw.validate(data) && [3,5,8,10].includes(data.duration)
-        && Array.isArray(data.preset) && typeof data.image === 'string') return data;
+        && Array.isArray(data.preset) && typeof data.image === 'string') return upgrade(data);
     } catch {
       notify('Trình duyệt không cho phép đọc kết quả đã lưu.');
     }
@@ -43,11 +62,10 @@
     const latest = load();
     if (!latest || latest.revision <= state.revision) return false;
     state = latest;
+    history.length=0;
     clearTimeout(resultTimer);
     render();
     if ($('settings').open) $('settings').close();
-    if ($('restart').open) $('restart').close();
-    notify('Đã đồng bộ thay đổi từ thẻ khác.');
     return true;
   }
   addEventListener('storage', e => {
@@ -85,23 +103,6 @@
     iconToggle('fullscreen',full,full ? 'Thoát toàn màn hình' : 'Toàn màn hình');
   });
 
-  function makeBulb(x,y) {
-    const b = document.createElement('i');
-    b.className = 'bulb';
-    b.style.left = x+'%';
-    b.style.top = y+'%';
-    document.querySelector('.rim').append(b);
-  }
-  for (let i=0; i<17; i++) {
-    makeBulb(.6 + i*98.8/16,0);
-    makeBulb(.6 + (16-i)*98.8/16,100);
-  }
-  for (let i=1; i<=6; i++) {
-    makeBulb(0,i*100/7);
-    makeBulb(100,(7-i)*100/7);
-  }
-
-  function fixedMode() { return Draw.scheduled(state) !== null || state.locks.some(n => n !== null); }
   function showNumber(n) {
     const digits = Draw.format(n ?? 0);
     wells.forEach((well,i) => {
@@ -111,33 +112,70 @@
     });
     $('number').textContent = digits;
   }
-  function setNext() {
-    const i = Draw.next(state.prizes);
-    const prize = state.prizes[i];
-    $('prizeName').textContent = prize?.name || 'Đã trao tất cả các giải';
-    $('turn').textContent = prize ? 'Lượt '+(prize.winners.length+1)+'/'+prize.count : '';
-    $('spin').disabled = !prize || busy;
-    $('spin').classList.toggle('done', !prize);
-    $('spin').querySelector('span').textContent = !prize ? 'Đã hoàn tất' : 'Quay ngay';
-    const fixed = fixedMode();
-    const reserved = state.prizes.some(p=>p.plan?.some((n,k)=>k>=p.winners.length && n!==null));
-    $('mode').hidden = !prize || !(fixed || reserved);
-    $('mode').textContent = fixed ? 'Chế độ đặt trước' : 'Có số dành riêng cho lượt sau';
-    [...$('board').children].forEach((el,k)=>el.classList.toggle('current',k===i));
+  function drawIndex() {
+    const {active,prizes}=state;
+    for(let offset=0;offset<prizes.length;offset++){
+      const i=(Math.max(0,active)+offset)%prizes.length;
+      if(prizes[i].winners.length<prizes[i].count)return i;
+    }
+    return -1;
   }
-  function updateBoard(active = Draw.next(state.prizes), fresh = null) {
+  function stage(){
+    const p=state.prizes[state.active];
+    const total=p?.winners.length;
+    const done=drawIndex()<0;
+    $('prizeName').textContent=p?.name ?? '';
+    $('turn').textContent=!p ? '' : total===p.count ? 'Đã trao '+total+'/'+p.count : 'Lượt '+(total+1)+'/'+p.count;
+    $('spin').disabled=done || busy;
+    $('spin').classList.toggle('done',done);
+    $('spin').querySelector('span').textContent=busy?'Đang quay':done?'Đã hoàn tất':total?'Quay tiếp':'Quay ngay';
+    $('reset').disabled=busy || (p ? !total : !allNumbers(state).length);
+    const label=p?'Xóa lượt gần nhất của '+p.name:'Xóa tất cả kết quả';
+    $('reset').setAttribute('aria-label',label);
+    $('reset').title=label+' (R)';
+    $('demo').hidden=!state.preset.length && !state.prizes.some(prize=>prize.plan?.some(customized));
+    [...$('board').children].forEach((el,k)=>{
+      el.classList.toggle('current',k===state.active);
+      el.setAttribute('aria-pressed',String(k===state.active));
+      el.disabled=busy;
+    });
+  }
+  function selectAward(index){
+    if(busy || modal.open || refresh())return;
+    clearTimeout(resultTimer);
+    fx.cancel();
+    state.active=index;
+    showNumber(state.prizes[index]?.winners.at(-1));
+    stage();
+  }
+  function cycleAward(step){
+    const count=state.prizes.length;
+    const start=state.active<0 && step<0 ? 0 : state.active;
+    selectAward((start+step+count)%count);
+    $('board').children[state.active]?.scrollIntoView({block:'nearest',inline:'nearest'});
+    if(document.activeElement.closest('button'))document.activeElement.blur();
+  }
+  document.addEventListener('click',e=>{
+    if(!e.target.closest('button,dialog,.tools') && state.active!==-1)selectAward(-1);
+  });
+  function updateBoard(fresh = null) {
     const board = $('board');
     board.replaceChildren();
     const count = state.prizes.length;
     board.style.setProperty('--columns', Math.ceil(count / Math.ceil(count/5)));
     state.prizes.forEach((p,i)=>{
-      const panel = document.createElement('article');
-      panel.className = 'award' + (active===i ? ' current' : '');
-      // Badges are built exclusively from numeric ranks. Prize labels are plain text.
-      panel.innerHTML = awardIcon(count-i-1,i);
-      const title = document.createElement('h3');
+      const panel = document.createElement('button');
+      panel.type='button';
+      panel.className='award';
+      panel.onclick=e=>{
+        if(e.detail) panel.blur();
+        selectAward(i);
+      };
+      panel.innerHTML = awardIcon(count-i-1,i,p.name);
+      const title = document.createElement('span');
+      title.className='award-name';
       title.textContent = p.name;
-      const nums = document.createElement('div');
+      const nums = document.createElement('span');
       nums.className = 'winners';
       if(!p.winners.length){
         const blank = document.createElement('span');
@@ -150,17 +188,12 @@
         const s = document.createElement('span');
         s.textContent = Draw.format(n);
         if(n===fresh) s.classList.add('new');
-        if(state.preset.includes(n)) {
-          s.classList.add('fixed');
-          s.title = 'Lượt có số đặt trước';
-        }
         nums.append(s);
       }
       panel.title = p.name + ' · Đã trao ' + p.winners.length + '/' + p.count;
       panel.append(title,nums);
       board.append(panel);
     });
-    $('noteFixed').hidden = !state.preset.length;
   }
   function imageStyle(el, data) {
     el.style.backgroundImage = data.startsWith('data:image/') ? 'url("'+data+'")' : '';
@@ -168,9 +201,9 @@
   function render() {
     imageStyle($('backdrop'),state.image);
     $('backdrop').classList.toggle('custom',!!state.image);
-    showNumber(state.last);
+    showNumber(state.prizes[state.active]?.winners.at(-1));
     updateBoard();
-    setNext();
+    stage();
     soundButton();
   }
 
@@ -222,24 +255,23 @@
   }
 
   async function spin() {
-    if (busy || $('settings').open || $('restart').open || refresh()) return;
-    const index = Draw.next(state.prizes);
+    if (busy || modal.open || refresh()) return;
+    const index = drawIndex();
     if (index<0) return;
-    const candidates=Draw.candidates(state);
+    const candidates=Draw.candidates(state,index);
     const n=Draw.pick(candidates);
-    if(n===null) return notify('Hãy mở cài đặt để chọn lại các ô số.');
+    if(n===null) return;
     const prize = state.prizes[index];
     clearTimeout(resultTimer);
+    history.length=0;
     busy = true;
-    setNext();
-    $('spin').querySelector('span').textContent = 'Đang quay';
+    state.active=index;
+    stage();
     $('machine').classList.add('rolling');
     fx.setSound(state.sound);
     fx.start();
     // Reserve before animation so closing or refreshing cannot redraw this turn.
-    if(fixedMode()) state.preset.push(n);
-    state.locks = random();
-    state.last = n;
+    if(customized(Draw.scheduled(state,index))) state.preset.push(n);
     prize.winners.push(n);
     save();
     const digits=Draw.format(n);
@@ -250,36 +282,23 @@
     if(refresh()) { fx.cancel();return; }
     save();
     $('number').textContent = digits;
+    updateBoard(n);
+    stage();
     $('prizeName').textContent = 'Chúc mừng '+digits+' · '+prize.name;
     $('turn').textContent = '';
-    $('mode').hidden = true;
-    updateBoard(index,n);
     fx.celebrate();
-    const done=Draw.next(state.prizes)===-1;
-    $('spin').disabled = done;
-    $('spin').classList.toggle('done',done);
-    $('spin').querySelector('span').textContent = done ? 'Đã hoàn tất' : 'Quay tiếp';
-    resultTimer=setTimeout(setNext,4200);
+    // Keep this award selected until the next spin or an explicit click.
+    resultTimer=setTimeout(stage,4200);
   }
   $('spin').onclick = spin;
-  const modal=$('settings');
-  const restart=$('restart');
-  fields.forEach(select=>{
-    select.add(new Option('Ngẫu nhiên',''));
-    for(let n=0;n<=9;n++)select.add(new Option(n,n));
-  });
+  const choices=document.createElement('select');
+  choices.add(new Option('Ngẫu nhiên',''));
+  for(let n=0;n<=9;n++)choices.add(new Option(n,n));
+  const places=['Hàng trăm','Hàng chục','Hàng đơn vị'];
   function error(text) { $('error').textContent=text; }
   function summary() {
     const total=[...$('tiers').querySelectorAll('input[type=number]')].reduce((a,b)=>a+(b.valueAsNumber||0),0);
     $('summary').textContent = $('tiers').childElementCount+' hạng · '+total+' lượt';
-    const scheduled=Draw.scheduled(draft) !== null;
-    const finished=Draw.next(draft.prizes) === -1;
-    fields.forEach(s=>s.disabled=scheduled || finished);
-    $('lockNote').hidden = !scheduled && !finished && fields.every(s=>!s.value);
-    $('lockNote').textContent = finished ? 'Đã trao hết các giải.'
-      : scheduled ? 'Lượt tiếp theo đã có số đặt trước. Xóa số ở lượt đó nếu muốn chọn từng chữ số.'
-      : 'Các chữ số cố định chỉ áp dụng cho lượt tiếp theo. Màn hình sẽ hiện “Chế độ đặt trước”.';
-    $('reset').disabled = !allNumbers(draft).length;
     $('download').disabled = !allNumbers(state).length;
     $('original').disabled = !draft.image;
     [...$('tiers').children].forEach((row,i)=>{
@@ -295,24 +314,33 @@
     const slots=row.querySelector('.slots');
     const count=Number.isInteger(p.count) && p.count<=1000 ? p.count : 0;
     slots.replaceChildren();
+    if(count<1 && !p.winners.length)return;
+    const head=document.createElement('div');
+    head.className='slot-heading';
+    head.innerHTML='<span>Lượt</span><span>Hàng trăm</span><span>Hàng chục</span><span>Đơn vị</span>';
+    slots.append(head);
     for(let i=0;i<Math.max(count,p.winners.length);i++){
-      const label=document.createElement('label');
-      label.textContent='Lượt '+(i+1);
-      const input=document.createElement('input');
-      input.type='text';input.inputMode='numeric';input.maxLength=3;
-      input.placeholder='– – –';input.autocomplete='off';
-      input.disabled=i<p.winners.length;
-      const value=p.winners[i] ?? p.plan[i];
-      input.value=value==null ? '' : Number.isInteger(value) ? Draw.format(value) : value;
-      input.title=input.disabled ? 'Đã trao' : 'Để trống để quay ngẫu nhiên';
-      input.oninput=()=>{
-        const v=input.value.trim();
-        while(p.plan.length<=i) p.plan.push(null);
-        p.plan[i]=v==='' ? null : /^\d{1,3}$/.test(v) ? Number(v) : v;
-      };
-      input.onblur=()=>{if(Number.isInteger(p.plan[i])) input.value=Draw.format(p.plan[i]);};
-      label.append(input);
-      slots.append(label);
+      const line=document.createElement('div');
+      line.className='slot-row';
+      const turn=document.createElement('span');
+      turn.textContent=i+1;
+      line.append(turn);
+      const mask=Draw.digits(p.winners[i] ?? p.plan[i]);
+      places.forEach((place,k)=>{
+        const select=choices.cloneNode(true);
+        select.setAttribute('aria-label','Lượt '+(i+1)+' · '+place);
+        select.disabled=i<p.winners.length;
+        select.value=mask[k]??'';
+        select.classList.toggle('chosen',mask[k]!==null);
+        select.onchange=()=>{
+          mask[k]=select.value===''?null:Number(select.value);
+          select.classList.toggle('chosen',mask[k]!==null);
+          while(p.plan.length<=i) p.plan.push(null);
+          p.plan[i]=customized(mask) ? mask.slice() : null;
+        };
+        line.append(select);
+      });
+      slots.append(line);
     }
   }
   function rowFor(p) {
@@ -342,17 +370,16 @@
     return name;
   }
   function openSettings(){
-    if (busy || modal.open || restart.open) return;
+    if (busy || modal.open) return;
     refresh();
     draft=JSON.parse(JSON.stringify(state));
+    draftSelection=draft.prizes[state.active];
     $('minimum').value=Draw.format(state.min);
     $('maximum').value=Draw.format(state.max);
     $('duration').value=state.duration;
     $('tiers').replaceChildren();
     draft.prizes.forEach(rowFor);
-    fields.forEach((el,i)=>el.value=state.locks[i]??'');
     imageStyle($('preview'),draft.image);
-    $('resetInfo').hidden=true;
     $('upload').value='';
     error('');summary();
     modal.showModal();
@@ -365,35 +392,33 @@
     const input=rowFor(p);
     summary();input.focus();
   };
-  function resetResults(target){
-    target.prizes.forEach(p=>p.winners=[]);
-    target.last=null;target.preset=[];target.locks=random();
-  }
-  function requestReset(){
-    if(busy)return notify('Hãy đợi ba ô số dừng trước khi đặt lại.');
-    if(refresh())return;
-    if(!allNumbers(state).length)return notify('Chưa có kết quả để đặt lại.');
-    restart.showModal();
-  }
-  $('reset').onclick=requestReset;
-  $('keepResults').onclick=()=>restart.close();
-  $('confirmReset').onclick=()=>{
-    if(refresh())return;
-    restart.close();
-    if(modal.open) {
-      resetResults(draft);
-      draft.prizes.forEach((p,i)=>renderSlots($('tiers').children[i],p));
-      fields.forEach(s=>s.value='');
-      $('resetInfo').hidden=false;
-      summary();error('');
-      return;
+  function resetResults(undo=false){
+    if(busy || modal.open || refresh())return;
+    const {active,prizes}=state;
+    if(undo){
+      const saved=history.pop();
+      if(!saved)return;
+      state.active=saved.active;
+      for(const [i,results] of saved.rows)prizes[i].winners.push(...results);
+      state.preset.push(...saved.preset);
+    } else {
+      // An empty selected award is a no-op. Only explicit deselection clears all.
+      const rows=[];
+      if(active===-1){
+        prizes.forEach((p,i)=>{if(p.winners.length)rows.push([i,p.winners.splice(0)]);});
+      }else if(prizes[active].winners.length){
+        rows.push([active,[prizes[active].winners.pop()]]);
+      }
+      if(!rows.length)return;
+      const removed=new Set(rows.flatMap(([,results])=>results));
+      history.push({active,rows,preset:state.preset.filter(n=>removed.has(n))});
+      state.preset=state.preset.filter(n=>!removed.has(n));
     }
     clearTimeout(resultTimer);
     fx.cancel();
-    resetResults(state);
     save();render();
-    notify('Đã đặt lại kết quả. Cơ cấu giải và số đặt trước được giữ nguyên.');
-  };
+  }
+  $('reset').onclick=()=>resetResults();
   $('original').onclick=()=>{
     draft.image='';$('upload').value='';imageStyle($('preview'),'');summary();
   };
@@ -425,7 +450,6 @@
     draft.min=$('minimum').valueAsNumber;
     draft.max=$('maximum').valueAsNumber;
     draft.duration=Number($('duration').value);
-    draft.locks=fields.map(s=>s.disabled || s.value===''?null:Number(s.value));
     [...$('tiers').children].forEach((row,i)=>{
       draft.prizes[i].name=row.children[0].value.trim();
       draft.prizes[i].count=row.children[1].valueAsNumber;
@@ -436,7 +460,9 @@
     if(refresh())return;
     clearTimeout(resultTimer);
     fx.cancel();
-    state={...draft,prizes};
+    history.length=0;
+    const active=draft.prizes.indexOf(draftSelection);
+    state={...draft,prizes,active:draftSelection && active<0 ? Math.max(0,Draw.next(prizes)) : active};
     save();render();modal.close();
   };
   $('close').onclick=$('cancel').onclick=()=>modal.close();
@@ -454,16 +480,25 @@
   };
 
   document.addEventListener('keydown',e=>{
-    if(e.repeat || restart.open) return;
+    if(e.key==='Tab' && !modal.open && !e.altKey && !e.ctrlKey && !e.meta){
+      e.preventDefault();
+      if(!busy && !e.repeat)cycleAward(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if(e.repeat) return;
     if(e.code==='KeyK' && e.shiftKey && (e.ctrlKey || e.meta)){
       e.preventDefault();
       if(modal.open)modal.close();
-      else if(busy)notify('Vui lòng đợi ba ô số dừng trước khi mở cài đặt.');
       else openSettings();
       return;
     }
-    if(modal.open || e.ctrlKey || e.altKey || e.meta)return;
-    if(e.code==='KeyR' && !e.shiftKey){e.preventDefault();requestReset();return;}
+    if(modal.open || e.altKey || e.shiftKey)return;
+    if(e.ctrlKey || e.meta){
+      if(e.code==='KeyZ'){e.preventDefault();resetResults(true);}
+      return;
+    }
+    if(e.code==='KeyR'){e.preventDefault();resetResults();return;}
+    if(e.code==='Escape'){selectAward(-1);return;}
     if(e.code==='Space' && !(e.target.closest('button') && e.target!==$('spin'))) {
       e.preventDefault();spin();
     }

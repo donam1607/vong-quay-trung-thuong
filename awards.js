@@ -1,29 +1,34 @@
-// Hand-drawn award badges, sized for both stage and phone.
-window.awardIcon = function awardIcon(place, index) {
-  const palettes = [
-    ['#fde3a7','#c27945','#f7ba7d','#994520'],
-    ['#ffffff','#96adc4','#f0f9ff','#65728e'],
-    ['#fff8b7','#ffbd25','#ffe874','#bc6100']
-  ];
-  const [a,b,c,d]=palettes[place===3?0:place===2?1:2];
-  const metal='metal'+index;
-  const shade='url(#'+metal+')';
+'use strict';
+
+// Recognizable prize names take precedence over the order of custom tiers.
+window.awardIcon = function awardIcon(place, index, name = '') {
+  const label = String(name).toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+  const tier = label.match(/^(?:(?:giai|thuong|hang) )*(dac biet|khuyen khich|nhat|nhi|ba|1|2|3)(?: |$)/);
+  const ranks = { 'dac biet': 0, nhat: 1, nhi: 2, ba: 3, 'khuyen khich': 4, 1: 1, 2: 2, 3: 3 };
+  const rank = tier ? ranks[tier[1]] : place;
   let shape;
-  if(place===0) {
-    shape='<path fill="'+shade+'" d="m4 13 12 8L24 6l8 15 12-8-5 24H9Z"/>'+
-      '<path fill="'+d+'" d="m24 11 4 13-4 8-4-8Z" /><path fill="#ffe990" d="M9 39h30v4H9z"/>'+
-      '<g fill="#fff298"><circle cx="4" cy="12" r="3"/><circle cx="44" cy="12" r="3"/><circle cx="24" cy="6" r="3"/></g>';
-  } else if(place<=3) {
-    shape='<path fill="#e31d24" stroke="#ffad5d" d="M13 25 7 44l8-4 5 6 4-18 5 18 5-6 7 4-6-19Z"/>'+
-      '<circle cx="24" cy="19" r="17.7" fill="'+shade+'" stroke="'+a+'"/>'+
-      '<circle cx="24" cy="19" r="13.6" fill="none" stroke="'+d+'" stroke-width="1.5"/>'+
-      '<text x="24" y="26.3" font-size="20" font-weight="900" text-anchor="middle" fill="'+d+'">'+place+'</text>';
+
+  if (rank === 0) {
+    shape = '<path d="M4.65 16.6 2.2 6.9q-.23-1 .6-.4l5.4 4 3.35-7q.45-.95.9 0l3.35 7 5.4-4q.83-.6.6.4l-2.45 9.7q-.16.7-.9.7H5.55q-.74 0-.9-.7Z M5.6 20.7h12.8"/>' +
+      '<path d="m12 10.8 1.4 1.9-1.4 1.9-1.4-1.9Z" stroke="none" fill="currentColor"/>';
+  } else if (rank >= 1 && rank <= 3) {
+    // Draw the numbers as paths to retain the same proportions on every device.
+    const number = {
+      1: 'm10.2 7.5 2.15-1.6v6.65m-1.95 0h3.9',
+      2: 'M9.9 7.6a2.13 2.13 0 0 1 4.21.42c0 1.41-1.29 2.03-4.21 4.53h4.3',
+      3: 'M10 6.9c1.23-1.89 4.1-1.08 4 .68-.05 1.04-.96 1.63-2.29 1.63 1.41 0 2.48.52 2.48 1.66 0 1.98-3.06 2.48-4.28.64'
+    };
+    shape = '<path d="M6.8 14.2 5 21.8l3.64-1.65 2.55 1.7L12 16.5l.81 5.35 2.55-1.7L19 21.8l-1.8-7.6"/>' +
+      '<circle cx="12" cy="9.25" r="7.2"/><path stroke-width="1.55" d="' + number[rank] + '"/>';
   } else {
-    shape='<g stroke="'+shade+'" stroke-width="3.7"><path d="M24 17C3 14 11-7 24 15 37-7 45 14 24 17Z"/></g>'+
-      '<path fill="#e33329" d="M7 22h34v21H7z"/><path fill="#ff5444" d="M4 15h40v10H4z"/>'+
-      '<path fill="'+shade+'" d="M20 15h8v28h-8zM5 22h38v3H5Z"/><path fill="#af090b" opacity=".44" d="M7 25h34v3H7z"/>';
+    shape = '<rect x="2.25" y="7.8" width="19.5" height="4.2" rx="1.2"/>' +
+      '<path d="M4 12v7.75a1.6 1.6 0 0 0 1.6 1.6h12.8a1.6 1.6 0 0 0 1.6-1.6V12M12 7.8v13.55' +
+      'M12 7.8C11 4 9.8 2.35 7.65 2.35a2.72 2.72 0 0 0 0 5.45M12 7.8C13 4 14.2 2.35 16.35 2.35a2.72 2.72 0 0 1 0 5.45"/>';
   }
-  return '<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="'+metal+'" x2=".48" y2="1">'+
-    [a,b,c,d].map((color,i)=>'<stop offset="'+[0,.36,.65,1][i]+'" stop-color="'+color+'"/>').join('')+
-    '</linearGradient></defs>'+shape+'</svg>';
+
+  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+    shape + '</g></svg>';
 };
