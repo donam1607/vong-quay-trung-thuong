@@ -22,6 +22,28 @@
     return candidates;
   }
 
+  function scheduled({ prizes }) {
+    const prize = prizes[next(prizes)];
+    return prize?.plan?.[prize.winners.length] ?? null;
+  }
+
+  function candidates({ min, max, locks, prizes }) {
+    const active = next(prizes);
+    if (active === -1 || !validRange(min, max) || !validLocks(locks)) return [];
+    const fixed = scheduled({ prizes });
+    const excluded = new Set();
+    for (const [index, prize] of prizes.entries()) {
+      for (const number of prize.winners) excluded.add(number);
+      // Reserve all future assignments, even those in the same tier.
+      const start = prize.winners.length + (index === active ? 1 : 0);
+      for (let i = start; i < (prize.plan?.length ?? 0); i++) {
+        if (prize.plan[i] !== null) excluded.add(prize.plan[i]);
+      }
+    }
+    if (fixed === null) return eligible(min, max, locks, excluded);
+    return inRange(fixed, min, max) && !excluded.has(fixed) ? [fixed] : [];
+  }
+
   function pick(candidates) {
     const size = candidates.length;
     if (!size) return null;
@@ -63,13 +85,32 @@
     }
     const capacity = max - min + 1;
     if (total > capacity) return `Tổng số giải vượt quá ${capacity} số trong khoảng đã chọn.`;
-    if (used.size < total && !eligible(min, max, locks, used).length) {
-      return 'Không còn số hợp lệ cho lượt tiếp theo. Hãy đổi chữ số cố định hoặc chọn ngẫu nhiên.';
+    const reserved = new Set();
+    for (const { name, count, winners, plan = [] } of prizes) {
+      if (!Array.isArray(plan) || plan.length > count) {
+        return `Danh sách số đặt trước của ${name} không hợp lệ hoặc vượt quá số lượt.`;
+      }
+      for (const [i, ticket] of plan.entries()) {
+        if (ticket === null) continue;
+        if (!inRange(ticket, min, max)) {
+          return `${name}, lượt ${i + 1} cần một số từ ${format(min)} đến ${format(max)}.`;
+        }
+        if (i < winners.length) {
+          if (ticket !== winners[i]) return `${name}, lượt ${i + 1} đã trao cho số ${format(winners[i])}.`;
+          continue;
+        }
+        if (used.has(ticket)) return `Số ${format(ticket)} đã trúng thưởng. Hãy chọn số khác.`;
+        if (reserved.has(ticket)) return `Số ${format(ticket)} được đặt trước cho nhiều lượt.`;
+        reserved.add(ticket);
+      }
+    }
+    if (used.size < total && !candidates(config).length) {
+      return 'Không còn số hợp lệ cho lượt tiếp theo. Hãy đổi chữ số cố định hoặc kiểm tra các số đặt trước.';
     }
     return null;
   }
 
-  const Draw = Object.freeze({ format, next, eligible, pick, validate });
+  const Draw = Object.freeze({ format, next, eligible, scheduled, candidates, pick, validate });
   if (typeof module !== 'undefined' && module.exports) module.exports = Draw;
   else window.Draw = Draw;
 })();

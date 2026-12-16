@@ -46,6 +46,7 @@
     clearTimeout(resultTimer);
     render();
     if ($('settings').open) $('settings').close();
+    if ($('restart').open) $('restart').close();
     notify('Đã đồng bộ thay đổi từ thẻ khác.');
     return true;
   }
@@ -75,6 +76,10 @@
   }
   $('fullscreen').hidden = !document.fullscreenEnabled;
   $('fullscreen').onclick = toggleFull;
+  // A pointer click on a tool must not take over Space on the stage.
+  document.querySelector('.tools').addEventListener('click',e=>{
+    if(e.detail) e.target.closest('button')?.blur();
+  });
   document.addEventListener('fullscreenchange', () => {
     const full = !!document.fullscreenElement;
     iconToggle('fullscreen',full,full ? 'Thoát toàn màn hình' : 'Toàn màn hình');
@@ -96,7 +101,7 @@
     makeBulb(100,(7-i)*100/7);
   }
 
-  function fixedMode() { return state.locks.some(n => n !== null); }
+  function fixedMode() { return Draw.scheduled(state) !== null || state.locks.some(n => n !== null); }
   function showNumber(n) {
     const digits = Draw.format(n ?? 0);
     wells.forEach((well,i) => {
@@ -114,7 +119,10 @@
     $('spin').disabled = !prize || busy;
     $('spin').classList.toggle('done', !prize);
     $('spin').querySelector('span').textContent = !prize ? 'Đã hoàn tất' : 'Quay ngay';
-    $('mode').hidden = !prize || !fixedMode();
+    const fixed = fixedMode();
+    const reserved = state.prizes.some(p=>p.plan?.some((n,k)=>k>=p.winners.length && n!==null));
+    $('mode').hidden = !prize || !(fixed || reserved);
+    $('mode').textContent = fixed ? 'Chế độ đặt trước' : 'Có số dành riêng cho lượt sau';
     [...$('board').children].forEach((el,k)=>el.classList.toggle('current',k===i));
   }
   function updateBoard(active = Draw.next(state.prizes), fresh = null) {
@@ -144,7 +152,7 @@
         if(n===fresh) s.classList.add('new');
         if(state.preset.includes(n)) {
           s.classList.add('fixed');
-          s.title = 'Lượt có chữ số đặt trước';
+          s.title = 'Lượt có số đặt trước';
         }
         nums.append(s);
       }
@@ -158,7 +166,6 @@
     el.style.backgroundImage = data.startsWith('data:image/') ? 'url("'+data+'")' : '';
   }
   function render() {
-    $('range').textContent = Draw.format(state.min)+' – '+Draw.format(state.max);
     imageStyle($('backdrop'),state.image);
     $('backdrop').classList.toggle('custom',!!state.image);
     showNumber(state.last);
@@ -215,10 +222,10 @@
   }
 
   async function spin() {
-    if (busy || $('settings').open || refresh()) return;
+    if (busy || $('settings').open || $('restart').open || refresh()) return;
     const index = Draw.next(state.prizes);
     if (index<0) return;
-    const candidates=Draw.eligible(state.min,state.max,state.locks,allNumbers(state));
+    const candidates=Draw.candidates(state);
     const n=Draw.pick(candidates);
     if(n===null) return notify('Hãy mở cài đặt để chọn lại các ô số.');
     const prize = state.prizes[index];
@@ -256,6 +263,7 @@
   }
   $('spin').onclick = spin;
   const modal=$('settings');
+  const restart=$('restart');
   fields.forEach(select=>{
     select.add(new Option('Ngẫu nhiên',''));
     for(let n=0;n<=9;n++)select.add(new Option(n,n));
@@ -264,7 +272,13 @@
   function summary() {
     const total=[...$('tiers').querySelectorAll('input[type=number]')].reduce((a,b)=>a+(b.valueAsNumber||0),0);
     $('summary').textContent = $('tiers').childElementCount+' hạng · '+total+' lượt';
-    $('lockNote').hidden = fields.every(s=>!s.value);
+    const scheduled=Draw.scheduled(draft) !== null;
+    const finished=Draw.next(draft.prizes) === -1;
+    fields.forEach(s=>s.disabled=scheduled || finished);
+    $('lockNote').hidden = !scheduled && !finished && fields.every(s=>!s.value);
+    $('lockNote').textContent = finished ? 'Đã trao hết các giải.'
+      : scheduled ? 'Lượt tiếp theo đã có số đặt trước. Xóa số ở lượt đó nếu muốn chọn từng chữ số.'
+      : 'Các chữ số cố định chỉ áp dụng cho lượt tiếp theo. Màn hình sẽ hiện “Chế độ đặt trước”.';
     $('reset').disabled = !allNumbers(draft).length;
     $('download').disabled = !allNumbers(state).length;
     $('original').disabled = !draft.image;
@@ -277,13 +291,44 @@
       remove.title=draft.prizes[i].winners.length ? 'Cần xóa kết quả trước khi bỏ giải này' : 'Xóa hạng giải';
     });
   }
+  function renderSlots(row,p) {
+    const slots=row.querySelector('.slots');
+    const count=Number.isInteger(p.count) && p.count<=1000 ? p.count : 0;
+    slots.replaceChildren();
+    for(let i=0;i<Math.max(count,p.winners.length);i++){
+      const label=document.createElement('label');
+      label.textContent='Lượt '+(i+1);
+      const input=document.createElement('input');
+      input.type='text';input.inputMode='numeric';input.maxLength=3;
+      input.placeholder='– – –';input.autocomplete='off';
+      input.disabled=i<p.winners.length;
+      const value=p.winners[i] ?? p.plan[i];
+      input.value=value==null ? '' : Number.isInteger(value) ? Draw.format(value) : value;
+      input.title=input.disabled ? 'Đã trao' : 'Để trống để quay ngẫu nhiên';
+      input.oninput=()=>{
+        const v=input.value.trim();
+        while(p.plan.length<=i) p.plan.push(null);
+        p.plan[i]=v==='' ? null : /^\d{1,3}$/.test(v) ? Number(v) : v;
+      };
+      input.onblur=()=>{if(Number.isInteger(p.plan[i])) input.value=Draw.format(p.plan[i]);};
+      label.append(input);
+      slots.append(label);
+    }
+  }
   function rowFor(p) {
     const row=document.createElement('div');
     row.className='prize-row';
+    p.plan ??= [];
     const name=document.createElement('input');
     name.type='text'; name.value=p.name; name.maxLength=36; name.placeholder='Tên giải';
     const count=document.createElement('input');
     count.type='number';count.min=1;count.max=1000;count.value=p.count;count.inputMode='numeric';
+    const slots=document.createElement('div');
+    slots.className='slots';
+    slots.setAttribute('role','group');
+    slots.setAttribute('aria-label',p.name || 'Giải mới');
+    name.oninput=()=>slots.setAttribute('aria-label',name.value.trim() || 'Giải mới');
+    count.oninput=()=>{p.count=count.valueAsNumber;renderSlots(row,p);};
     const remove=document.createElement('button');
     remove.type='button';remove.textContent='×';
     remove.onclick=()=>{
@@ -291,12 +336,13 @@
       row.remove();
       error('');summary();
     };
-    row.append(name,count,remove);
+    row.append(name,count,remove,slots);
+    renderSlots(row,p);
     $('tiers').append(row);
     return name;
   }
   function openSettings(){
-    if (busy || modal.open) return;
+    if (busy || modal.open || restart.open) return;
     refresh();
     draft=JSON.parse(JSON.stringify(state));
     $('minimum').value=Draw.format(state.min);
@@ -319,13 +365,34 @@
     const input=rowFor(p);
     summary();input.focus();
   };
-  $('reset').onclick=()=>{
-    if(!confirm('Xóa tất cả số đã trúng để bắt đầu sự kiện mới? Cơ cấu giải và hình nền sẽ được giữ lại.'))return;
-    draft.prizes.forEach(p=>p.winners=[]);
-    draft.last=null;draft.preset=[];
-    fields.forEach(s=>s.value='');
-    $('resetInfo').hidden=false;
-    summary();error('');
+  function resetResults(target){
+    target.prizes.forEach(p=>p.winners=[]);
+    target.last=null;target.preset=[];target.locks=random();
+  }
+  function requestReset(){
+    if(busy)return notify('Hãy đợi ba ô số dừng trước khi đặt lại.');
+    if(refresh())return;
+    if(!allNumbers(state).length)return notify('Chưa có kết quả để đặt lại.');
+    restart.showModal();
+  }
+  $('reset').onclick=requestReset;
+  $('keepResults').onclick=()=>restart.close();
+  $('confirmReset').onclick=()=>{
+    if(refresh())return;
+    restart.close();
+    if(modal.open) {
+      resetResults(draft);
+      draft.prizes.forEach((p,i)=>renderSlots($('tiers').children[i],p));
+      fields.forEach(s=>s.value='');
+      $('resetInfo').hidden=false;
+      summary();error('');
+      return;
+    }
+    clearTimeout(resultTimer);
+    fx.cancel();
+    resetResults(state);
+    save();render();
+    notify('Đã đặt lại kết quả. Cơ cấu giải và số đặt trước được giữ nguyên.');
   };
   $('original').onclick=()=>{
     draft.image='';$('upload').value='';imageStyle($('preview'),'');summary();
@@ -358,17 +425,18 @@
     draft.min=$('minimum').valueAsNumber;
     draft.max=$('maximum').valueAsNumber;
     draft.duration=Number($('duration').value);
-    draft.locks=fields.map(s=>s.value===''?null:Number(s.value));
+    draft.locks=fields.map(s=>s.disabled || s.value===''?null:Number(s.value));
     [...$('tiers').children].forEach((row,i)=>{
       draft.prizes[i].name=row.children[0].value.trim();
       draft.prizes[i].count=row.children[1].valueAsNumber;
     });
-    const msg=Draw.validate(draft);
+    const prizes=draft.prizes.map(p=>({...p, plan:p.plan.slice(0,p.count)}));
+    const msg=Draw.validate({...draft,prizes});
     if(msg)return error(msg);
     if(refresh())return;
     clearTimeout(resultTimer);
     fx.cancel();
-    state=draft;
+    state={...draft,prizes};
     save();render();modal.close();
   };
   $('close').onclick=$('cancel').onclick=()=>modal.close();
@@ -386,7 +454,7 @@
   };
 
   document.addEventListener('keydown',e=>{
-    if(e.repeat) return;
+    if(e.repeat || restart.open) return;
     if(e.code==='KeyK' && e.shiftKey && (e.ctrlKey || e.meta)){
       e.preventDefault();
       if(modal.open)modal.close();
@@ -395,6 +463,7 @@
       return;
     }
     if(modal.open || e.ctrlKey || e.altKey || e.meta)return;
+    if(e.code==='KeyR' && !e.shiftKey){e.preventDefault();requestReset();return;}
     if(e.code==='Space' && !(e.target.closest('button') && e.target!==$('spin'))) {
       e.preventDefault();spin();
     }

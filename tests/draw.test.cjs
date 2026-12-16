@@ -101,3 +101,69 @@ test('A complete event fills each tier in sequence and never repeats a winner', 
   assert.equal(Draw.validate(session), null);
   assert.equal(Draw.pick(Draw.eligible(0, 249, random, used)), null);
 });
+
+test('Existing events without a plan keep using the digit locks', () => {
+  const legacy = { ...config, locks: [null, 0, 5] };
+  assert.equal(Draw.validate(legacy), null);
+  assert.equal(Draw.scheduled(legacy), null);
+  assert.deepEqual(Draw.candidates(legacy), [105, 205]);
+});
+
+test('A scheduled ticket including 000 overrides the digit locks and survives reset', () => {
+  const prize = { ...tier('A', 2), plan: [0] };
+  const session = { min: 0, max: 5, locks: [0, 0, 4], prizes: [prize] };
+  assert.equal(Draw.validate(session), null);
+  assert.equal(Draw.scheduled(session), 0);
+  assert.deepEqual(Draw.candidates(session), [0]);
+  prize.winners.push(0);
+  assert.equal(Draw.scheduled(session), null);
+  assert.deepEqual(Draw.candidates(session), [4]);
+  prize.winners.push(4);
+  assert.equal(Draw.validate(session), null);
+  assert.equal(Draw.scheduled(session), null);
+  assert.deepEqual(Draw.candidates(session), []);
+  prize.winners = [];
+  assert.equal(Draw.validate(session), null);
+  assert.deepEqual(Draw.candidates(session), [0]);
+});
+
+test('Random draws reserve future assignments within the current tier and across tiers', () => {
+  const session = {
+    min: 0, max: 5, locks: random,
+    prizes: [
+      { ...tier('A', 3, 2), plan: [2, null, 1] },
+      { ...tier('B', 2), plan: [null, 0] },
+      { ...tier('C', 1), plan: [4] }
+    ]
+  };
+  for (const options of [[3, 5], [1], [5], [0], [4]]) {
+    assert.equal(Draw.validate(session), null);
+    assert.deepEqual(Draw.candidates(session), options);
+    const active = session.prizes[Draw.next(session.prizes)];
+    active.winners.push(options[0]);
+  }
+  assert.equal(Draw.validate(session), null);
+  assert.deepEqual(Draw.candidates(session), []);
+});
+
+test('Reject locks that would consume a future prize', () => {
+  const session = { ...config, locks: [0, 0, 1], prizes: [{ ...tier('A', 2), plan: [null, 1] }] };
+  assert.ok(Draw.validate(session));
+  assert.deepEqual(Draw.candidates(session), []);
+  session.locks = [0, 0, null];
+  assert.equal(Draw.validate(session), null);
+  assert.deepEqual(Draw.candidates(session), [2, 3, 4, 5, 6, 7, 8, 9]);
+});
+
+test('Reject malformed plans, out-of-range values, duplicates and conflicts with previous draws', () => {
+  for (const plan of [null, 6, {}, new Array(1), [1, null, null], [0], [251], ['12'], [2.5], [4, 4]]) {
+    assert.ok(Draw.validate({ ...config, prizes: [{ ...tier('A', 2), plan }] }));
+  }
+  for (const prizes of [
+    [{ ...tier('A', 2, 4), plan: [5] }],
+    [{ ...tier('A', 2, 4), plan: [null, 4] }],
+    [{ ...tier('A', 1), plan: [7] }, { ...tier('B', 1), plan: [7] }],
+    [{ ...tier('A', 1), plan: [7] }, tier('B', 1, 7)],
+    [tier('A', 1, 7), { ...tier('B', 1), plan: [7] }]
+  ]) assert.ok(Draw.validate({ ...config, prizes }));
+});

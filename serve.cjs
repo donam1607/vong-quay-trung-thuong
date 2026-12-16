@@ -2,7 +2,7 @@
 const {createServer} = require('node:http');
 const {readFile} = require('node:fs');
 const {join,extname} = require('node:path');
-const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.woff2':'font/woff2','.svg':'image/svg+xml'};
+const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png'};
 const port = Number(process.env.PORT || 4173);
 createServer((req,res)=>{
   const path = new URL(req.url, 'http://localhost').pathname;
