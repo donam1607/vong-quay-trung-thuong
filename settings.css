@@ -1,0 +1,193 @@
+/* The header and actions stay visible while only the form fields scroll. */
+html:has(#settings[open]) { overflow: hidden }
+#settings::backdrop { background: #22000bbd; backdrop-filter: blur(5px) }
+#settings {
+  --pad: clamp(16px, 4vw, 28px);
+  --edge: #ebdfd7;
+  --ink: #75152b;
+  --accent: #ac1634;
+  --field: 39px;
+  --limit: min(92vh, 900px);
+  --limit: min(94dvh, 900px);
+  width: min(650px, 96vw);
+  max-width: none;
+  max-height: var(--limit);
+  overflow: hidden;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 21px;
+  background: #fffcf7;
+  color: #3e2b2e;
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: 0 22px 84px #20000d70;
+}
+#settings form {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: var(--limit);
+}
+#settings .scroll-area {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #ccb3a4 transparent;
+  scrollbar-width: thin;
+  scroll-padding-block: 16px;
+  padding-inline: var(--pad);
+}
+#settings section { padding-block: 19px }
+#settings section + section { border-top: 1px solid var(--edge) }
+#settings h2, #settings h3 { margin: 0; line-height: 1.35; color: var(--ink) }
+#settings h2 { font-size: 21px; letter-spacing: -.025em }
+#settings h3 { font-size: 16px }
+#settings p { margin: 5px 0 0; font-size: 13px; color: #6a5a59; overflow-wrap: anywhere }
+#settings .modal-head, #settings .section-title, #settings footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+#settings .modal-head {
+  padding: 17px var(--pad);
+  border-bottom: 1px solid var(--edge);
+  background: linear-gradient(108deg, #fff2df, #fffafa);
+}
+#settings .modal-head p { margin: 3px 0 0; font-size: 12px }
+#settings .section-title { flex-wrap: wrap; gap: 6px }
+#summary:not(:empty) {
+  background: #f9ead6;
+  color: #854716;
+  padding: 4px 11px;
+  border-radius: 50px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#settings .row3, #settings .prize-row {
+  display: grid;
+  gap: 10px;
+  align-items: end;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#settings .prize-row { grid-template-columns: minmax(0, 1fr) 94px var(--field); margin-top: 7px }
+#settings .labels, #settings #locks, #settings .upload, #settings .extras { margin-top: 12px }
+#settings .labels, #settings .row3 label { color: #5e4545; font-size: 13px; font-weight: 600 }
+#settings .row3 label { display: grid; gap: 6px; min-width: 0 }
+#settings input:not(.sr), #settings select {
+  width: 100%;
+  min-width: 0;
+  height: var(--field);
+  padding: 0 10px;
+  font-size: 14px;
+  color: #321e21;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  border-radius: 9px;
+  border: 1px solid #ddcfc6;
+  background: white;
+}
+#settings :is(input,select):disabled { background: #f4efea; color: #766464 }
+#settings :focus-visible, #settings .file:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#settings button, #settings .file {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: var(--field);
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: white;
+  border: 1px solid #e3d6cf;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+  transition: background .15s, border-color .15s;
+}
+#settings .close, #settings .prize-row button {
+  padding: 0;
+  width: var(--field);
+  flex: none;
+  font: 22px/1 sans-serif;
+  color: #876667;
+  background: transparent;
+  border-color: transparent;
+}
+#settings .close { background: #f5e9e4; color: var(--ink); border-radius: 50% }
+#settings #add { margin-top: 10px; color: var(--accent); border: 1px dashed #d6a6a5; background: #fff8f6 }
+#settings #reset { color: #ac1932 }
+#settings button:enabled:hover, #settings .file:hover { background: #fae8e6; border-color: #dcb3b7 }
+#settings button:disabled { opacity: .45 }
+#settings .upload, #settings .upload > div + div, #settings .extras, #settings footer div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+#settings .upload { flex-wrap: nowrap; gap: 14px }
+#preview {
+  width: 108px;
+  aspect-ratio: 1.65;
+  flex: none;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at center, #ff6335, #b90b21 50%, #550118) center/cover;
+  box-shadow: inset 0 0 0 1px #3e060f18;
+}
+#settings #lockNote, #settings #resetInfo {
+  color: #8d3631;
+  background: #ffede5;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+}
+#settings footer {
+  padding: 14px var(--pad);
+  border-top: 1px solid var(--edge);
+  background: #fff;
+}
+#settings footer div { margin-left: auto; flex-shrink: 0 }
+#settings #error { font-size: 13px; font-weight: 600; color: #b2072e; margin: 0 }
+#settings #error:empty { display: none }
+#settings .primary { color: #fff; background: var(--accent); border-color: var(--accent); padding-inline: 21px }
+#settings .primary:enabled:hover { background: var(--ink); border-color: var(--ink) }
+#notice {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(92vw, 530px);
+  border-radius: 13px;
+  border: 1px solid #ffe8a2;
+  background: #fff8e6;
+  color: #74172a;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  padding: 12px 20px;
+  box-shadow: 0 6px 28px #33001161;
+  z-index: 6;
+}
+@media (max-width: 535px) {
+  #settings { --field: 42px; border-radius: 15px }
+  #settings .row3 { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #settings .row3 label:last-child { grid-column: 1 / -1 }
+  #settings #locks { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  #settings #locks label { grid-template-columns: 1fr minmax(143px, 56%); align-items: center }
+  #settings .prize-row { grid-template-columns: minmax(0, 1fr) 72px var(--field); gap: 6px }
+  #settings input:not(.sr), #settings select { font-size: 16px; padding-inline: 7px }
+  #settings .upload { gap: 10px }
+  #settings #preview { width: 30%; aspect-ratio: 1 }
+  #settings button, #settings .file { padding-inline: 10px }
+  #settings footer { flex-wrap: wrap; padding-block: 11px }
+  #settings footer div { flex-wrap: nowrap }
+}
+@media (max-height: 560px) {
+  #settings { --limit: 96dvh; --field: 35px; border-radius: 12px }
+  #settings .modal-head, #settings footer { padding-block: 8px }
+  #settings .modal-head p { display: none }
+  #settings h2 { font-size: 18px }
+  #settings section { padding-block: 12px }
+  #settings #error { max-height: 20vh; overflow-y: auto; font-size: 12px }
+}

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vòng quay trúng thưởng</title>
+  <meta name="description" content="Quay số trúng thưởng với ba con lăn, âm thanh và pháo hoa. Tùy chỉnh khoảng số, cơ cấu giải và hình nền cho sự kiện.">
+  <meta name="theme-color" content="#640418">
+  <link rel="icon" href="star.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="settings.css">
+  <script defer src="awards.js"></script>
+  <script defer src="draw.js"></script>
+  <script defer src="effects.js"></script>
+  <script defer src="scene.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div id="backdrop" aria-hidden="true"><canvas id="scene"></canvas></div>
+  <canvas id="celebration" aria-hidden="true"></canvas>
+  <header class="controls">
+    <div class="range" title="Khoảng số dự thưởng">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a1 1 0 011-1h18a1 1 0 011 1v4a2 2 0 000 4v4a1 1 0 01-1 1H3a1 1 0 01-1-1v-4a2 2 0 000-4Z"/><path d="M15 5v2m0 4v2m0 4v2"/></svg>
+      <span id="range">001 – 250</span>
+    </div>
+    <div class="tools">
+      <button id="sound" aria-label="Tắt âm thanh" title="Tắt âm thanh">
+        <svg viewBox="0 0 24 24"><path d="M11 4 5.5 9H2v6h3.5l5.5 5Z"/><path class="on" d="M15 8.5a5 5 0 0 1 0 7M18.2 5a9.6 9.6 0 0 1 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg>
+      </button>
+      <button id="fullscreen" title="Toàn màn hình" aria-label="Toàn màn hình">
+        <svg viewBox="0 0 24 24"><path class="on" d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><path class="off" d="M4 8h4V4m12 4h-4V4M8 20v-4H4m12 4v-4h4"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <section class="stage" aria-label="Sân khấu quay số">
+      <div class="crest" aria-hidden="true"><i></i><img src="star.svg" alt=""><img src="star.svg" alt=""><img src="star.svg" alt=""><i></i></div>
+      <h1 id="headline">Vòng quay trúng thưởng</h1>
+      <div class="announcement" aria-live="polite">
+        <span id="prizeName"></span><span id="turn"></span>
+      </div>
+      <div id="machine">
+        <div class="rim" aria-hidden="true"></div>
+        <div class="reels" aria-hidden="true">
+          <div class="well"><div class="strip"><span>0</span></div></div>
+          <div class="well"><div class="strip"><span>0</span></div></div>
+          <div class="well"><div class="strip"><span>0</span></div></div>
+        </div>
+        <output id="number" class="sr" aria-live="polite">000</output>
+        <i class="glint" aria-hidden="true"></i><i class="glint" aria-hidden="true"></i>
+      </div>
+      <div class="action">
+        <button id="spin" type="button" aria-keyshortcuts="Space">
+          <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15.2-5.6L21 8m0-5v5h-5m5 5a9 9 0 0 1-15.2 5.6L3 16m0 5v-5h5"/></svg>
+          <span>Quay ngay</span>
+        </button>
+        <div id="mode" hidden>Chế độ đặt trước</div>
+      </div>
+    </section>
+    <section class="results" aria-labelledby="resultsTitle">
+      <h2 id="resultsTitle"><i></i>Kết quả trúng thưởng<i></i></h2>
+      <div id="board"></div>
+      <p id="noteFixed" hidden>* Lượt quay có chữ số đặt trước</p>
+    </section>
+  </main>
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <form id="form" novalidate>
+      <header class="modal-head">
+        <div><h2 id="settingsTitle">Cài đặt vòng quay</h2><p>Ctrl + Shift + K &nbsp;·&nbsp; Esc để đóng</p></div>
+        <button type="button" class="close" id="close" aria-label="Đóng">×</button>
+      </header>
+      <div class="scroll-area">
+        <section>
+          <div class="row3">
+            <label>Từ số<input id="minimum" type="number" min="0" max="999" inputmode="numeric" required></label>
+            <label>Đến số<input id="maximum" type="number" min="0" max="999" inputmode="numeric" required></label>
+            <label>Thời gian quay<select id="duration"><option value="3">3 giây</option><option value="5">5 giây</option><option value="8">8 giây</option><option value="10">10 giây</option></select></label>
+          </div>
+        </section>
+        <section>
+          <div class="section-title"><h3>Cơ cấu giải thưởng</h3><span id="summary"></span></div>
+          <div class="prize-row labels"><span>Tên giải theo thứ tự quay</span><span>Số lượng</span></div>
+          <div id="tiers"></div>
+          <button type="button" id="add">＋ Thêm giải</button>
+        </section>
+        <section>
+          <h3>Ba ô số cho lượt tiếp theo</h3>
+          <p>Chọn chữ số cho từng ô hoặc để quay ngẫu nhiên. Số đã trúng sẽ tự động bị loại.</p>
+          <div class="row3" id="locks">
+            <label>Hàng trăm<select></select></label>
+            <label>Hàng chục<select></select></label>
+            <label>Hàng đơn vị<select></select></label>
+          </div>
+          <p id="lockNote" hidden>Khi có ô cố định, màn hình sẽ hiện “Chế độ đặt trước”. Sau lượt này, cả ba ô trở về ngẫu nhiên.</p>
+        </section>
+        <section>
+          <h3>Hình nền sân khấu</h3>
+          <div class="upload">
+            <div id="preview"></div>
+            <div><label class="file">Chọn ảnh từ máy<input class="sr" id="upload" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <button type="button" id="original">Dùng nền mặc định</button></div>
+          </div>
+        </section>
+        <section>
+          <h3>Kết quả</h3>
+          <p>Cài đặt và kết quả chỉ lưu trên trình duyệt này. Phím cách để quay, phím F để chuyển toàn màn hình.</p>
+          <div class="extras"><button type="button" id="download">Tải kết quả CSV</button><button type="button" id="reset">Xóa kết quả</button></div>
+          <p id="resetInfo" hidden>Kết quả sẽ bị xóa khi bạn nhấn Lưu cài đặt. Chọn Hủy để giữ nguyên.</p>
+        </section>
+      </div>
+      <footer><p id="error" role="alert"></p><div><button type="button" id="cancel">Hủy</button><button type="submit" class="primary">Lưu cài đặt</button></div></footer>
+    </form>
+  </dialog>
+  <div id="notice" role="alert" hidden></div>
+  <noscript>Vui lòng bật JavaScript trên trình duyệt để quay số.</noscript>
+</body>
+</html>
